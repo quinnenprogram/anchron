@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>
+test thing
+</title>
+</head>
+<body>
+<canvas id="canv" height="600" width="600"></canvas>
+<script>
+async function init() {
+adapt = await navigator.gpu?.requestAdapter();
+dev = await adapt?.requestDevice();
+if (!dev) {
+window.alert("no webgpu ):");
+return;
+};
+cont = document.getElementById("canv").getContext("webgpu");
+cont.configure({device:dev,format:navigator.gpu.getPreferredCanvasFormat()});
+modl = dev.createShaderModule({code: `
+@group(0) @binding(0) var<uniform> cam: mat4x3f;
+@group(0) @binding(1) var fielda: texture_3d<f32>;
+@group(0) @binding(2) var fieldb: texture_3d<f32>;
+@group(0) @binding(3) var fieldc: texture_3d<f32>;
+@group(0) @binding(4) var samp: sampler;
+@group(1) @binding(0) var fieldraw: texture_storage_3d<rgba8snorm, write>;
+@group(1) @binding(1) var<storage> pointmap: array<vec4f>;
+@group(1) @binding(2) var<uniform> portl: mat4x4f;
+@vertex fn fullscreen(@builtin(vertex_index) vert: u32) -> @builtin(position) vec4f {
+const verts = array(vec4f(-1.0,-1.0,0.5,1.0),vec4f(-1.0,1.0,0.5,1.0),vec4f(1.0,-1.0,0.5,1.0),vec4f(-1.0,1.0,0.5,1.0),vec4f(1.0,-1.0,0.5,1.0),vec4f(1.0,1.0,0.5,1.0));
+return verts[vert];
+}
+@fragment fn raycas(@builtin(position) wherer: vec4f) -> @location(0) vec4f {
+var runcol = vec3f(0.0);
+var runmult = vec3f(1.0);
+var pos = cam[3u];
+var vec = normalize(cam*vec4f(1.0,wherer.xy,0.0));
+var dist = 0.0;
+var retto : mat4x4f;
+retto[0u] = vec4f(0.0);
+retto[1u] = vec4f(0.0);
+retto[2u] = vec4f(0.0);
+retto[3u] = vec4f(0.0);
+var siz = vec3f(textureDimensions(fielda));
+while (dist < 300.0) {
+var len = textureSampleLevel(fielda,samp,pos,0.0);
+var which = 0u;
+var lenag = textureSampleLevel(fieldb,samp,pos,0.0);
+if (lenag.w < len.w) {
+len = lenag;
+which = 1u;
+}
+lenag = textureSampleLevel(fieldc,samp,pos,0.0);
+if (lenag.w < len.w) {
+len = lenag;
+which = 2u;
+}
+dist += len.w/length(vec);
+pos += normalize(vec)*len.w*2.0/siz;
+if (len.w < 0.02) {
+var deriv = floor(pos*siz)/siz;
+var derivly = deriv+1.0/siz;
+var laspos = pos;
+pos = abs(len.xyz);
+if (len.x <= 0.0) {
+if (len.y >= 0.0) {
+return vec4f(pos*runmult+runcol,1.0);
+} else {
+pos = laspos;
+vec *= -1.0;
+runmult *= len.xyz;
+if (vec.z > 0.0) {
+runcol += runmult;
+}
+continue;
+}
+}
+if (len.y < 0.0) {
+if (retto[3u].w == 0.0) {
+retto[2u] = retto[0u];
+retto[3u] = retto[1u];
+}
+retto[0u] = vec4f(pos,dist);
+retto[1u] = vec4f(vec,1.0);
+}
+if (len.z <= 0.0) {
+switch (which) {
+case 0u: {
+var newvec = vec3f(0.0);
+newvec.x = (textureSampleLevel(fielda,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fielda,samp,vec3f(derivly.x,pos.yz),0.0).w);
+newvec.y = (textureSampleLevel(fielda,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fielda,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w);
+newvec.z = (textureSampleLevel(fielda,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fielda,samp,vec3f(pos.xy,derivly.z),0.0).w);
+vec = normalize(cross(vec,newvec));
+}
+case 1u: {
+var newvec = vec3f(0.0);
+newvec.x = (textureSampleLevel(fieldb,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fieldb,samp,vec3f(derivly.x,pos.yz),0.0).w);
+newvec.y = (textureSampleLevel(fieldb,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fieldb,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w);
+newvec.z = (textureSampleLevel(fieldb,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fieldb,samp,vec3f(pos.xy,derivly.z),0.0).w);
+vec = normalize(cross(vec,newvec));
+}
+default: {
+var newvec = vec3f(0.0);
+newvec.x = (textureSampleLevel(fieldc,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fieldc,samp,vec3f(derivly.x,pos.yz),0.0).w);
+newvec.y = (textureSampleLevel(fieldc,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fieldc,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w);
+newvec.z = (textureSampleLevel(fieldc,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fieldc,samp,vec3f(pos.xy,derivly.z),0.0).w);
+vec = normalize(cross(vec,newvec));
+}
+}
+} else {
+switch (which) {
+case 0u: {
+var lastvec = vec;
+vec = vec3f(0.0);
+vec -= lastvec.x*(textureSampleLevel(fielda,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fielda,samp,vec3f(derivly.x,pos.yz),0.0)).xyz;
+vec -= lastvec.y*(textureSampleLevel(fielda,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fielda,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz;
+vec -= lastvec.z*(textureSampleLevel(fielda,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fielda,samp,vec3f(pos.xy,derivly.z),0.0)).xyz;
+}
+case 1u: {
+var lastvec = vec;
+vec = vec3f(0.0);
+vec -= lastvec.x*(textureSampleLevel(fieldb,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fieldb,samp,vec3f(derivly.x,pos.yz),0.0)).xyz;
+vec -= lastvec.y*(textureSampleLevel(fieldb,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fieldb,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz;
+vec -= lastvec.z*(textureSampleLevel(fieldb,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fieldb,samp,vec3f(pos.xy,derivly.z),0.0)).xyz;
+}
+default: {
+var lastvec = vec;
+vec = vec3f(0.0);
+vec -= lastvec.x*(textureSampleLevel(fieldc,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fieldc,samp,vec3f(derivly.x,pos.yz),0.0)).xyz;
+vec -= lastvec.y*(textureSampleLevel(fieldc,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fieldc,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz;
+vec -= lastvec.z*(textureSampleLevel(fieldc,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fieldc,samp,vec3f(pos.xy,derivly.z),0.0)).xyz;
+}
+}
+}
+if (len.y == 0.0) {
+if (retto[1u].w == 0.0) {
+return vec4f(1.0,0.0,0.0,1.0);
+}
+pos = retto[0u].xyz+(dist-retto[0u].w)*retto[1u].xyz;
+vec = retto[1u].xyz;
+retto[0u] = retto[2u];
+retto[1u] = retto[3u];
+retto[2u] = vec4f(0.0);
+retto[3u] = vec4f(0.0);
+}
+}
+}
+if (all(runmult == vec3f(1.0))) {
+discard;
+}
+return vec4f(runcol,1.0);
+}
+@compute @workgroup_size(8,8,4) fn precalc(@builtin(global_invocation_id) glob: vec3u) {
+var magn = 1.0;
+var pos = vec3f(glob);
+var mult = 1.0;
+var norm = vec3f(0.0);
+while (abs(magn) > 1.0/256.0) {
+var mass = 0.0;
+pos -= norm*mult*magn;
+mult *= 0.99;
+norm = vec3f(0.0);
+magn = -1.0;
+for (var i = 0u;i<arrayLength(&pointmap);i++) {
+norm += (pos-pointmap[i].xyz)*pointmap[i].w;
+magn += distance(pos,pointmap[i].xyz)*pointmap[i].w;
+mass += abs(pointmap[i].w);
+}
+magn /= mass;
+norm = normalize(norm);
+}
+var port = (portl*vec4f(vec3f(glob),1.0)).xyz-(dot(vec3f(glob)-pos,norm)-portl[0u].w)*norm*portl[3u].w;
+textureStore(fieldraw,glob,vec4f(port,dot(vec3f(glob)-pos,norm)/2.0));
+}
+`});
+pipemain = dev.createRenderPipeline({fragment:{module:modl,targets:[{format:navigator.gpu.getPreferredCanvasFormat()}]},vertex:{module:modl},layout:"auto"});
+pipepre = dev.createComputePipeline({compute:{module:modl},layout:"auto"});
+cam = dev.createBuffer({size:64,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
+sampl = dev.createSampler({magFilter:"linear",minFilter:"linear"});
+feld1 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:[32,32,32],usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});
+feld2 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:[32,32,32],usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});
+port = dev.createBuffer({size:64,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
+klay = dev.createBindGroup({entries:[{binding:0,resource:cam},{binding:1,resource:feld1},{binding:2,resource:feld2},{binding:3,resource:feld2},{binding:4,resource:sampl}],
+layout:pipemain.getBindGroupLayout(0)});
+points = false;
+prepare(feld1,0);
+prepare(feld2,1);
+render();
+};
+function prepare(whatr,withr) {
+if (points) {
+points.destroy();
+};
+points = dev.createBuffer({size:field[withr][0].length*4,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.STORAGE});
+dev.queue.writeBuffer(points,0,new Float32Array(field[withr][0]));
+dev.queue.writeBuffer(port,0,new Float32Array(field[withr][1]));
+var picto = dev.createBindGroup({entries:[{binding:0,resource:whatr},{binding:1,resource:points},{binding:2,resource:port}],layout:pipepre.getBindGroupLayout(1)});
+var commen = dev.createCommandEncoder();
+var pre = commen.beginComputePass();
+pre.setPipeline(pipepre);
+pre.setBindGroup(1,picto);
+pre.dispatchWorkgroups(4,4,8);
+pre.end();
+dev.queue.submit([commen.finish()]);
+};
+function render() {
+dev.queue.writeBuffer(cam,0,new Float32Array(camra));
+var commen = dev.createCommandEncoder();
+var rend = commen.beginRenderPass({colorAttachments:[{clearValue:[0,0.5,1,1],loadOp:"clear",storeOp:"store",view:cont.getCurrentTexture()}]});
+rend.setPipeline(pipemain);
+rend.setBindGroup(0,klay);
+rend.draw(6);
+rend.end();
+dev.queue.submit([commen.finish()]);
+};
+function quattomat(quat) {
+return [1-2*(quat[1]**2+quat[2]**2),2*(quat[0]*quat[1]-quat[2]*quat[3]),2*(quat[0]*quat[2]+quat[1]*quat[3]),
+2*(quat[0]*quat[1]+quat[2]*quat[3]),1-2*(quat[0]**2+quat[2]**2),2*(quat[1]*quat[2]-quat[0]*quat[3]),
+2*(quat[0]*quat[2]-quat[1]*quat[3]),2*(quat[1]*quat[2]+quat[0]*quat[3]),1-2*(quat[0]**2+quat[1]**2)];
+};
+var angls = [0,0];
+document.addEventListener("keydown",(ev)=>{
+if (parseInt(ev.key)) {
+select = parseInt(ev.key);
+} else if (ev.code == "ArrowUp") {
+angls[0] += 0.03;
+} else if (ev.code == "ArrowLeft") {
+angls[1] += 0.03;
+} else if (ev.code == "ArrowRight") {
+angls[1] -= 0.03;
+} else if (ev.code == "ArrowDown") {
+angls[0] -= 0.03;
+} else if (ev.code == "Space") {
+camra[12] += camra[0]/20+camra[4]*15+camra[8]*15;
+camra[13] += camra[1]/20+camra[5]*15+camra[9]*15;
+camra[14] += camra[2]/20+camra[6]*15+camra[10]*15;
+} else if (ev.code == "Enter") {
+camra[12] = 0;
+camra[13] = 0;
+camra[14] = 0;
+angls = [0,0];
+};
+var subcam = quattomat([-Math.sin(angls[0])*Math.sin(angls[1]),-Math.sin(angls[0])*Math.cos(angls[1]),Math.cos(angls[0])*Math.sin(angls[1]),Math.cos(angls[0])*Math.cos(angls[1])]);
+camra = [subcam[1]-subcam[4]-subcam[7],subcam[2]-subcam[5]-subcam[8],subcam[0]-subcam[3]-subcam[6],0,
+subcam[4]/300,subcam[5]/300,subcam[3]/300,0,subcam[7]/300,subcam[8]/300,subcam[6]/300,0,
+camra[12],camra[13],camra[14],0];
+render();
+});
+field = [[[25,16,16,0.2],[-0.02,0,0,0,0,0.02,0,0,0,0,0.02,0,0,0,0,0]],[[7,16,16,0.2],[1/32,0,0,0.1,0,1/32,0,0,0,0,1/32,0,0,0,0,1/16]]];
+camra = [-1,-1,1,0,1/300,0,0,0,0,1/300,0,0,0.5,0.5,-1,0];
+init();
+</script>
+</body>
+</html>
