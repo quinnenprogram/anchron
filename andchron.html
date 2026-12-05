@@ -15,6 +15,9 @@ if (!dev) {
 window.alert("no webgpu ):");
 return;
 };
+dev.lost.then(()=>{
+window.alert("try better");
+});
 cont = document.getElementById("canv").getContext("webgpu");
 cont.configure({device:dev,format:navigator.gpu.getPreferredCanvasFormat()});
 modl = dev.createShaderModule({code: `
@@ -57,18 +60,15 @@ which = 2u;
 }
 dist += len.w/length(vec);
 pos += normalize(vec)*len.w*2.0/siz;
-if (len.w < 0.02) {
+if (len.w <= 0.02) {
 var deriv = floor(pos*siz)/siz;
 var derivly = deriv+1.0/siz;
-var laspos = pos;
-pos = abs(len.xyz);
 if (len.x <= 0.0) {
 if (len.y >= 0.0) {
-return vec4f(pos*runmult+runcol,1.0);
+return vec4f(abs(len.xyz)*runmult+runcol,1.0);
 } else {
-pos = laspos;
 vec *= -1.0;
-runmult *= len.xyz;
+runmult *= 1.0-len.xyz;
 if (vec.z > 0.0) {
 runcol += runmult;
 }
@@ -143,6 +143,7 @@ retto[1u] = retto[3u];
 retto[2u] = vec4f(0.0);
 retto[3u] = vec4f(0.0);
 }
+pos = abs(len.xyz);
 }
 }
 if (all(runmult == vec3f(1.0))) {
@@ -150,42 +151,54 @@ discard;
 }
 return vec4f(runcol,1.0);
 }
-@compute @workgroup_size(8,8,4) fn precalc(@builtin(global_invocation_id) glob: vec3u) {
-var magn = 1.0;
-var pos = vec3f(glob);
-var mult = 1.0;
-var norm = vec3f(0.0);
-while (abs(magn) > 1.0/256.0) {
-var mass = 0.0;
-pos -= norm*mult*magn;
-mult *= 0.99;
-norm = vec3f(0.0);
-magn = -1.0;
+@compute @workgroup_size(8,8,4) fn precline(@builtin(global_invocation_id) glob: vec3u) {
+var smal = vec4f(pointmap[0u].xyz,dot(pointmap[0u].xyz,vec3f(glob))-pointmap[0u].w);
+var main : u32;
+for (var i = 1u;i<arrayLength(&pointmap);i++) {
+var dotter = (dot(pointmap[i].xyz,vec3f(glob))-pointmap[i].w);
+if (smal.w < dotter) {
+smal = vec4f(pointmap[i].xyz,dotter);
+}
+}
+if (smal.w > 0.0) {
+var pos = vec3f(glob)-smal.xyz*smal.w;
+var para = vec3f(0.0);
 for (var i = 0u;i<arrayLength(&pointmap);i++) {
-norm += (pos-pointmap[i].xyz)*pointmap[i].w;
-magn += distance(pos,pointmap[i].xyz)*pointmap[i].w;
-mass += abs(pointmap[i].w);
+var dotter = (dot(pointmap[i].xyz,pos)-pointmap[i].w);
+if ((dotter > 0.0)&&any(smal.xyz != pointmap[i].xyz)&&any(smal.xyz != -pointmap[i].xyz)) {
+var suplen = distance(smal.xyz,pointmap[i].xyz);
+var arcer = acos(distance(smal.xyz,pointmap[i].xyz)/2.0)/2.0;
+var finpo = (smal.xyz*smal.w+pointmap[i].xyz*dotter)+normalize(smal.xyz+pointmap[i].xyz)*tan(arcer)*distance(smal.xyz*smal.w,pointmap[i].xyz*dotter);
+para = normalize(cross(smal.xyz,pointmap[i].xyz));
+smal = vec4f(normalize(finpo),length(finpo)*suplen/2.0);
+break;
 }
-magn /= mass;
-norm = normalize(norm);
 }
-var port = (portl*vec4f(vec3f(glob),1.0)).xyz-(dot(vec3f(glob)-pos,norm)-portl[0u].w)*norm*portl[3u].w;
-textureStore(fieldraw,glob,vec4f(port,dot(vec3f(glob)-pos,norm)/2.0));
+if (any(para != vec3f(0.0))) {
+pos = vec3f(glob)-smal.xyz*smal.w;
+for (var i = 0u;i<arrayLength(&pointmap);i++) {
+var dotter = (dot(pointmap[i].xyz,pos)-pointmap[i].w);
+if ((dotter > 0.0)&&(dot(para,pointmap[i].xyz)!=0.0)) {
+var wikia = dot((pointmap[i].xyz*pointmap[i].w-pos),pointmap[i].xyz)/dot(para,pointmap[i].xyz);
+var blat = vec3f(glob)-pos-wikia*para;
+smal = vec4f(normalize(blat),length(blat));
+break;
+}
+}
+}
+}
+var port = (portl*vec4f(vec3f(glob),1.0)).xyz-portl[3u].w*smal.w*smal.xyz+smal.xyz*portl[0u].w;
+textureStore(fieldraw,glob,vec4f(port,(smal.w-portl[1u].w)*portl[2u].w));
 }
 `});
+felding = false;
 pipemain = dev.createRenderPipeline({fragment:{module:modl,targets:[{format:navigator.gpu.getPreferredCanvasFormat()}]},vertex:{module:modl},layout:"auto"});
-pipepre = dev.createComputePipeline({compute:{module:modl},layout:"auto"});
+pipepre2 = dev.createComputePipeline({compute:{module:modl,entryPoint:"precline"},layout:"auto"});
 cam = dev.createBuffer({size:64,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
 sampl = dev.createSampler({magFilter:"linear",minFilter:"linear"});
-feld1 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:[32,32,32],usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});
-feld2 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:[32,32,32],usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});
 port = dev.createBuffer({size:64,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
-klay = dev.createBindGroup({entries:[{binding:0,resource:cam},{binding:1,resource:feld1},{binding:2,resource:feld2},{binding:3,resource:feld2},{binding:4,resource:sampl}],
-layout:pipemain.getBindGroupLayout(0)});
 points = false;
-prepare(feld1,0);
-prepare(feld2,1);
-render();
+stitch();
 };
 function prepare(whatr,withr) {
 if (points) {
@@ -194,10 +207,11 @@ points.destroy();
 points = dev.createBuffer({size:field[withr][0].length*4,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.STORAGE});
 dev.queue.writeBuffer(points,0,new Float32Array(field[withr][0]));
 dev.queue.writeBuffer(port,0,new Float32Array(field[withr][1]));
-var picto = dev.createBindGroup({entries:[{binding:0,resource:whatr},{binding:1,resource:points},{binding:2,resource:port}],layout:pipepre.getBindGroupLayout(1)});
+var picto = dev.createBindGroup({entries:[{binding:0,resource:whatr},{binding:1,resource:points},{binding:2,resource:port}],
+layout:pipepre2.getBindGroupLayout(1)});
 var commen = dev.createCommandEncoder();
 var pre = commen.beginComputePass();
-pre.setPipeline(pipepre);
+pre.setPipeline(pipepre2);
 pre.setBindGroup(1,picto);
 pre.dispatchWorkgroups(4,4,8);
 pre.end();
@@ -246,7 +260,48 @@ subcam[4]/300,subcam[5]/300,subcam[3]/300,0,subcam[7]/300,subcam[8]/300,subcam[6
 camra[12],camra[13],camra[14],0];
 render();
 });
-field = [[[25,16,16,0.2],[-0.02,0,0,0,0,0.02,0,0,0,0,0.02,0,0,0,0,0]],[[7,16,16,0.2],[1/32,0,0,0.1,0,1/32,0,0,0,0,1/32,0,0,0,0,1/16]]];
+function stitch() {
+if (felding) {
+feld1.destroy();
+feld2.destroy();
+feld3.destroy();
+empt.destroy();
+};
+feld1 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:fold[3],usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+feld2 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:fold[3],usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+feld3 = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:fold[3],usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+empt = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:fold[3],usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.COPY_SRC});
+dev.queue.writeTexture({texture:empt},new Int8Array(new Array(fold[3][0]*fold[3][1]*fold[3][2]*4).fill(127)),{bytesPerRow:4*fold[3][2],rowsPerImage:fold[3][1]},fold[3]);
+klay = dev.createBindGroup({entries:[{binding:0,resource:cam},{binding:1,resource:feld1},{binding:2,resource:feld2},{binding:3,resource:feld3},{binding:4,resource:sampl}],
+layout:pipemain.getBindGroupLayout(0)});
+var arr = [];
+for (let i in field) {
+arr.push(dev.createTexture({dimension:"3d",format:"rgba8snorm",size:fold[3],usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.COPY_SRC}));
+prepare(arr[i],i);
+};
+var commen = dev.createCommandEncoder();
+commen.copyTextureToTexture({texture:empt},{texture:feld1},fold[3]);
+commen.copyTextureToTexture({texture:empt},{texture:feld2},fold[3]);
+commen.copyTextureToTexture({texture:empt},{texture:feld3},fold[3]);
+for (let i of fold[0]) {
+commen.copyTextureToTexture({texture:arr[i[6]],origin:[i[0],i[2],i[4]]},{texture:feld1,origin:[i[0],i[2],i[4]]},[i[1],i[3],i[5]]);
+};
+for (let i of fold[1]) {
+commen.copyTextureToTexture({texture:arr[i[6]],origin:[i[0],i[2],i[4]]},{texture:feld2,origin:[i[0],i[2],i[4]]},[i[1],i[3],i[5]]);
+};
+for (let i of fold[2]) {
+commen.copyTextureToTexture({texture:arr[i[6]],origin:[i[0],i[2],i[4]]},{texture:feld3,origin:[i[0],i[2],i[4]]},[i[1],i[3],i[5]]);
+};
+dev.queue.submit([commen.finish()]);
+for (let i of arr) {
+i.destroy();
+};
+render();
+};
+var sphr2 = [1,0,0,7,-1,0,0,-7,0,1,0,16,0,-1,0,-16,0,0,1,16,0,0,-1,-16];
+field = [[[1,0,0,27,-1,0,0,-23,0,1,0,18,0,-1,0,-14,0,0,1,18,0,0,-1,-14],
+[1/32,0,0,0.01,0,1/32,0,0,0,0,1/32,0.5,0,0,0,1/16],true],[sphr2,[0,0,0,0.5,0,0,0,5,0,0,0,0.5,-0.5,0.5,0.5,0],true]];
+fold = [[[0,32,0,32,0,32,0]],[[0,32,0,32,0,32,1]],[],[32,32,32]];
 camra = [-1,-1,1,0,1/300,0,0,0,0,1/300,0,0,0.5,0.5,-1,0];
 init();
 </script>
