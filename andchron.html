@@ -65,6 +65,15 @@ var deriv = floor(pos*siz)/siz;
 var derivly = deriv+1.0/siz;
 if (len.x <= 0.0) {
 if (len.y >= 0.0) {
+if (len.z < 0.0) {
+pos = retto[0u].xyz+abs(len.xyz);
+vec = retto[1u].xyz;
+retto[0u] = retto[2u];
+retto[1u] = retto[3u];
+retto[2u] = vec4f(0.0);
+retto[3u] = vec4f(0.0);
+continue;
+}
 return vec4f(abs(len.xyz)*runmult+runcol,1.0);
 } else {
 vec *= -1.0;
@@ -84,57 +93,66 @@ retto[0u] = vec4f(pos,dist);
 retto[1u] = vec4f(vec,1.0);
 }
 if (len.z <= 0.0) {
+var newvec = vec3f(0.0);
 switch (which) {
 case 0u: {
-var newvec = vec3f(0.0);
-newvec.x = (textureSampleLevel(fielda,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fielda,samp,vec3f(derivly.x,pos.yz),0.0).w);
-newvec.y = (textureSampleLevel(fielda,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fielda,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w);
-newvec.z = (textureSampleLevel(fielda,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fielda,samp,vec3f(pos.xy,derivly.z),0.0).w);
-vec = normalize(cross(vec,newvec));
+newvec.x = (textureSampleLevel(fielda,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fielda,samp,vec3f(derivly.x,pos.yz),0.0).w)*siz.x;
+newvec.y = (textureSampleLevel(fielda,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fielda,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w)*siz.y;
+newvec.z = (textureSampleLevel(fielda,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fielda,samp,vec3f(pos.xy,derivly.z),0.0).w)*siz.z;
 }
 case 1u: {
-var newvec = vec3f(0.0);
-newvec.x = (textureSampleLevel(fieldb,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fieldb,samp,vec3f(derivly.x,pos.yz),0.0).w);
-newvec.y = (textureSampleLevel(fieldb,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fieldb,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w);
-newvec.z = (textureSampleLevel(fieldb,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fieldb,samp,vec3f(pos.xy,derivly.z),0.0).w);
-vec = normalize(cross(vec,newvec));
+newvec.x = (textureSampleLevel(fieldb,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fieldb,samp,vec3f(derivly.x,pos.yz),0.0).w)*siz.x;
+newvec.y = (textureSampleLevel(fieldb,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fieldb,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w)*siz.y;
+newvec.z = (textureSampleLevel(fieldb,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fieldb,samp,vec3f(pos.xy,derivly.z),0.0).w)*siz.z;
 }
 default: {
-var newvec = vec3f(0.0);
-newvec.x = (textureSampleLevel(fieldc,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fieldc,samp,vec3f(derivly.x,pos.yz),0.0).w);
-newvec.y = (textureSampleLevel(fieldc,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fieldc,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w);
-newvec.z = (textureSampleLevel(fieldc,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fieldc,samp,vec3f(pos.xy,derivly.z),0.0).w);
-vec = normalize(cross(vec,newvec));
+newvec.x = (textureSampleLevel(fieldc,samp,vec3f(deriv.x,pos.yz),0.0).w-textureSampleLevel(fieldc,samp,vec3f(derivly.x,pos.yz),0.0).w)*siz.x;
+newvec.y = (textureSampleLevel(fieldc,samp,vec3f(pos.x,deriv.y,pos.z),0.0).w-textureSampleLevel(fieldc,samp,vec3f(pos.x,derivly.y,pos.z),0.0).w)*siz.y;
+newvec.z = (textureSampleLevel(fieldc,samp,vec3f(pos.xy,deriv.z),0.0).w-textureSampleLevel(fieldc,samp,vec3f(pos.xy,derivly.z),0.0).w)*siz.z;
 }
 }
+var lonk = normalize(newvec - normalize(vec)*dot(normalize(vec),newvec));
+var vork = cross(normalize(abs(len.xyz)-0.5),lonk);
+pos = abs(len.xyz);
+vec = -normalize(abs(len.xyz)-0.5)+vork*(1.0-dot(normalize(newvec),normalize(vec)));
 } else {
 switch (which) {
 case 0u: {
 var lastvec = vec;
 vec = vec3f(0.0);
-vec -= lastvec.x*(textureSampleLevel(fielda,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fielda,samp,vec3f(derivly.x,pos.yz),0.0)).xyz;
-vec -= lastvec.y*(textureSampleLevel(fielda,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fielda,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz;
-vec -= lastvec.z*(textureSampleLevel(fielda,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fielda,samp,vec3f(pos.xy,derivly.z),0.0)).xyz;
+vec -= lastvec.x*(textureSampleLevel(fielda,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fielda,samp,vec3f(derivly.x,pos.yz),0.0)).xyz*siz.x;
+vec -= lastvec.y*(textureSampleLevel(fielda,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fielda,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz*siz.y;
+vec -= lastvec.z*(textureSampleLevel(fielda,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fielda,samp,vec3f(pos.xy,derivly.z),0.0)).xyz*siz.z;
 }
 case 1u: {
 var lastvec = vec;
 vec = vec3f(0.0);
-vec -= lastvec.x*(textureSampleLevel(fieldb,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fieldb,samp,vec3f(derivly.x,pos.yz),0.0)).xyz;
-vec -= lastvec.y*(textureSampleLevel(fieldb,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fieldb,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz;
-vec -= lastvec.z*(textureSampleLevel(fieldb,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fieldb,samp,vec3f(pos.xy,derivly.z),0.0)).xyz;
+vec -= lastvec.x*(textureSampleLevel(fieldb,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fieldb,samp,vec3f(derivly.x,pos.yz),0.0)).xyz*siz.x;
+vec -= lastvec.y*(textureSampleLevel(fieldb,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fieldb,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz*siz.y;
+vec -= lastvec.z*(textureSampleLevel(fieldb,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fieldb,samp,vec3f(pos.xy,derivly.z),0.0)).xyz*siz.z;
 }
 default: {
 var lastvec = vec;
 vec = vec3f(0.0);
-vec -= lastvec.x*(textureSampleLevel(fieldc,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fieldc,samp,vec3f(derivly.x,pos.yz),0.0)).xyz;
-vec -= lastvec.y*(textureSampleLevel(fieldc,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fieldc,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz;
-vec -= lastvec.z*(textureSampleLevel(fieldc,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fieldc,samp,vec3f(pos.xy,derivly.z),0.0)).xyz;
+vec -= lastvec.x*(textureSampleLevel(fieldc,samp,vec3f(deriv.x,pos.yz),0.0)-textureSampleLevel(fieldc,samp,vec3f(derivly.x,pos.yz),0.0)).xyz*siz.x;
+vec -= lastvec.y*(textureSampleLevel(fieldc,samp,vec3f(pos.x,deriv.y,pos.z),0.0)-textureSampleLevel(fieldc,samp,vec3f(pos.x,derivly.y,pos.z),0.0)).xyz*siz.y;
+vec -= lastvec.z*(textureSampleLevel(fieldc,samp,vec3f(pos.xy,deriv.z),0.0)-textureSampleLevel(fieldc,samp,vec3f(pos.xy,derivly.z),0.0)).xyz*siz.z;
 }
 }
 }
 if (len.y == 0.0) {
 if (retto[1u].w == 0.0) {
-return vec4f(1.0,0.0,0.0,1.0);
+discard;
+}
+if (len.z > 3.0/4.0) {
+runmult.x *= len.z*4.0-3.0;
+runcol.x += len.x*runmult.x;
+} else if (len.z > 2.0/4.0) {
+runmult.y *= len.z*4.0-2.0;
+runcol.y += len.x*runmult.y;
+} else if (len.z > 1.0/4.0) {
+runmult.z *= len.z*4.0-1.0;
+runcol.z += len.x*runmult.z;
 }
 pos = retto[0u].xyz+(dist-retto[0u].w)*retto[1u].xyz;
 vec = retto[1u].xyz;
@@ -213,7 +231,7 @@ var commen = dev.createCommandEncoder();
 var pre = commen.beginComputePass();
 pre.setPipeline(pipepre2);
 pre.setBindGroup(1,picto);
-pre.dispatchWorkgroups(4,4,8);
+pre.dispatchWorkgroups(fold[3][0]/8,fold[3][0]/8,fold[3][0]/4);
 pre.end();
 dev.queue.submit([commen.finish()]);
 };
@@ -298,11 +316,12 @@ i.destroy();
 };
 render();
 };
-var sphr2 = [1,0,0,7,-1,0,0,-7,0,1,0,16,0,-1,0,-16,0,0,1,16,0,0,-1,-16];
-field = [[[1,0,0,27,-1,0,0,-23,0,1,0,18,0,-1,0,-14,0,0,1,18,0,0,-1,-14],
-[1/32,0,0,0.01,0,1/32,0,0,0,0,1/32,0.5,0,0,0,1/16],true],[sphr2,[0,0,0,0.5,0,0,0,5,0,0,0,0.5,-0.5,0.5,0.5,0],true]];
-fold = [[[0,32,0,32,0,32,0]],[[0,32,0,32,0,32,1]],[],[32,32,32]];
-camra = [-1,-1,1,0,1/300,0,0,0,0,1/300,0,0,0.5,0.5,-1,0];
+var sphr2 = [1,0,0,32,-1,0,0,-32,0,1,0,32,0,-1,0,-32,0,0,1,32,0,0,-1,-32];
+field = [[[1,0,0,50,-1,0,0,-46,0,1,0,50,0,-1,0,-46,0,0,1,50,0,0,-1,-46],
+[0,0,0,0.5,0,0,0,0,0,0,0,0.5,-0.5,0.5,0.5,0]],[sphr2,[0,0,0,0,0,0,0,5,0,0,0,0.5,1,1,-1,0]],
+[[1,0,0,20,-1,0,0,-12,0,1,0,39,0,-1,0,-25,0,0,1,39,0,0,-1,-25],[1/64,0,0,0.1,0,1/64,0,0,0,0,1/64,0.5,0,0,0,1/32]]];
+fold = [[[0,64,0,64,0,64,0]],[[0,64,0,64,0,64,1]],[[0,64,0,64,0,64,2]],[64,64,64]];
+camra = [-1,-1,1,0,1/300,0,0,0,0,1/300,0,0,0.5,0.5,0,0];
 init();
 </script>
 </body>
