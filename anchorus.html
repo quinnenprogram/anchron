@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>
+anchorus
+</title>
+</head>
+<body>
+<canvas id="canv" height="600" width="600"></canvas>
+<script>
+async function init() {
+adapt = await navigator.gpu?.requestAdapter();
+dev = await adapt?.requestDevice();
+if (!dev) {
+window.alert("no webgpu ):");
+return;
+};
+dev.lost.then(()=>{
+window.alert("try better");
+});
+cont = document.getElementById("canv").getContext("webgpu");
+cont.configure({device:dev,format:navigator.gpu.getPreferredCanvasFormat()});
+modl = dev.createShaderModule({code: `
+@group(0) @binding(0) var<uniform> viewp: vec2u;
+@group(0) @binding(1) var field: texture_3d<f32>;
+@group(0) @binding(2) var samp: sampler;
+@group(1) @binding(0) var fieldraw: texture_storage_3d<rgba8snorm, write>;
+@vertex fn fullscreen(@builtin(vertex_index) vert: u32) -> @builtin(position) vec4f {
+const verts = array(vec4f(-1.0,-1.0,0.5,1.0),vec4f(-1.0,1.0,0.5,1.0),vec4f(1.0,-1.0,0.5,1.0),vec4f(-1.0,1.0,0.5,1.0),vec4f(1.0,-1.0,0.5,1.0),vec4f(1.0,1.0,0.5,1.0));
+return verts[vert];
+}
+@fragment fn raycas(@builtin(position) wherer: vec4f) -> @location(0) vec4f {
+var siz = vec3f(textureDimensions(field));
+var pos = vec3f(wherer.xy/vec2f(viewp),0.0)/siz;
+var vec = vec3f(0.0,0.0,1.0/siz.z);
+var dist = 0.0;
+var retter : mat4x4f;
+var colmap : mat4x3f;
+retter[0u] = vec4f(0.0);
+retter[1u] = vec4f(0.0);
+retter[2u] = vec4f(0.0);
+retter[3u] = vec4f(0.0);
+colmap[0u] = vec3f(1.0,0.0,0.0);
+colmap[1u] = vec3f(0.0,1.0,0.0);
+colmap[2u] = vec3f(0.0,0.0,1.0);
+colmap[3u] = vec3f(0.0);
+while (dist < 200.0) {
+var lon = textureSampleLevel(field,samp,pos,0.0)*2.0;
+var len = abs(lon.w);
+if (lon.x > 0.02) {
+len = min(len,lon.x);
+} else if (lon.x > 0.0) {
+if (lon.y < 0.0) {
+colmap[0u] += colmap[1u]*lon.z;
+} else if (lon.z < 0.0) {
+colmap[0u] += colmap[2u]*lon.y;
+}
+}
+if (lon.y > 0.02) {
+len = min(len,lon.y);
+} else if (lon.y > 0.0) {
+if (lon.x < 0.0) {
+colmap[1u] += colmap[0u]*lon.z;
+} else if (lon.z < 0.0) {
+colmap[1u] += colmap[2u]*lon.x;
+}
+}
+if (lon.z > 0.02) {
+len = min(len,lon.x);
+} else if (lon.z > 0.0) {
+if (lon.y < 0.0) {
+colmap[2u] += colmap[1u]*lon.x;
+} else if (lon.x < 0.0) {
+colmap[2u] += colmap[0u]*lon.y;
+}
+}
+if (abs(lon.w) < 0.02) {
+if (lon.x < 0.0) {
+colmap[3u] += colmap[0u]*lon.y;
+} else if (lon.y < 0.0) {
+colmap[3u] += colmap[1u]*lon.z;
+} else if (lon.z < 0.0) {
+colmap[3u] += colmap[2u]*lon.x;
+} else {
+var lastpos = pos;
+var lastvec = vec;
+vec = vec3f(0.0);
+vec += lastvec.x*(textureSampleLevel(field,samp,pos+vec3f(1.0/siz.x,0.0,0.0),0.0)-textureSampleLevel(field,samp,pos-vec3f(1.0/siz.x,0.0,0.0),0.0)).xyz*siz.x;
+vec += lastvec.y*(textureSampleLevel(field,samp,pos+vec3f(0.0,1.0/siz.y,0.0),0.0)-textureSampleLevel(field,samp,pos-vec3f(0.0,1.0/siz.y,0.0),0.0)).xyz*siz.y;
+vec += lastvec.z*(textureSampleLevel(field,samp,pos+vec3f(0.0,0.0,1.0/siz.z),0.0)-textureSampleLevel(field,samp,pos-vec3f(0.0,0.0,1.0/siz.z),0.0)).xyz*siz.z;
+return vec4f(vec,1.0);
+if (textureSampleLevel(field,samp,pos,0.0).w*lon.w < 0.0) {
+if (retter[3u].w != 1.0) {
+retter[2u] = retter[0u];
+retter[3u] = retter[1u];
+}
+retter[0u] = vec4f(pos,dist);
+retter[1u] = vec4f(vec,1.0);
+}
+if (length(vec) == 0.0) {
+if (retter[1u].w == 1.0) {
+vec = retter[1u].xyz;
+pos = retter[0u].xyz+vec*(dist-retter[0u].w)+cross(lon.xyz-0.5,vec)*(wherer.x/f32(viewp.x)-0.5)+(lon.xyz-0.5)*(wherer.y/f32(viewp.y)-0.5);
+if (retter[3u].w == 1.0) {
+retter[1u] = retter[3u];
+retter[0u] = retter[2u];
+retter[3u] = vec4f(0.0);
+retter[2u] = vec4f(0.0);
+} else {
+retter[1u] = vec4f(0.0);
+retter[0u] = vec4f(0.0);
+}
+} else {
+return vec4f(colmap*vec4f(pos,1.0),1.0);
+}
+}
+}
+}
+dist += len/length(vec);
+pos += normalize(vec)*len/siz;
+}
+discard;
+return vec4f(0.0);
+}
+@compute @workgroup_size(8,8,4) fn pre(@builtin(global_invocation_id) glob: vec3u) {
+var cyl = length(vec2f(min(length(vec2f(glob.xz)-32.0)-10.0,0.0),min(abs(f32(glob.y)-32.0)-10.0,0.0)));
+if (cyl == 0.0) {
+cyl = max(length(vec2f(glob.xz)-32.0)-10.0,abs(f32(glob.y)-32.0)-10.0);
+}
+textureStore(fieldraw,glob,vec4f(1.0,0.1,0.1,cyl/2.0));
+}
+`});
+pipemain = dev.createRenderPipeline({fragment:{module:modl,targets:[{format:navigator.gpu.getPreferredCanvasFormat()}]},vertex:{module:modl},layout:"auto"});
+thinger = dev.createBuffer({size:8,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
+dev.queue.writeBuffer(thinger,0,new Uint32Array([600,600]));
+sampl = dev.createSampler({magFilter:"linear",minFilter:"linear"});
+feld = dev.createTexture({dimension:"3d",format:"rgba8snorm",size:[64,64,64],usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+pipepre = dev.createComputePipeline({compute:{module:modl},layout:"auto"});
+bindly = dev.createBindGroup({entries:[{binding:0,resource:feld}],layout:pipepre.getBindGroupLayout(1)});
+binder = dev.createBindGroup({entries:[{binding:0,resource:thinger},{binding:1,resource:feld},{binding:2,resource:sampl}],layout:pipemain.getBindGroupLayout(0)});
+var commen = dev.createCommandEncoder();
+var pre = commen.beginComputePass();
+pre.setPipeline(pipepre);
+pre.setBindGroup(1,bindly);
+pre.dispatchWorkgroups(8,8,16);
+pre.end();
+dev.queue.submit([commen.finish()]);
+render();
+};
+function render() {
+var mat = quattomat(camra.slice(0,4));
+var minger = [camra[4],camra[5],camra[6],1,camra[4],camra[5],camra[6],1,camra[4],camra[5],camra[6],1,camra[4],camra[5],camra[6],1,
+camra[4]+(mat[0]+mat[3]+mat[6])/4,camra[5]+(mat[1]+mat[4]+mat[7])/4,camra[6]+(mat[2]+mat[5]+mat[8])/4,-1,
+camra[4]+(-mat[0]+mat[3]+mat[6])/4,camra[5]+(-mat[1]+mat[4]+mat[7])/4,camra[6]+(-mat[2]+mat[5]+mat[8])/4,-1,
+camra[4]+(mat[0]-mat[3]+mat[6])/4,camra[5]+(mat[1]-mat[4]+mat[7])/4,camra[6]+(mat[2]-mat[5]+mat[8])/4,-1,
+camra[4]+(-mat[0]-mat[3]+mat[6])/4,camra[5]+(-mat[1]-mat[4]+mat[7])/4,camra[6]+(-mat[2]-mat[5]+mat[8])/4,-1];
+console.log(minger);
+dev.queue.writeTexture({texture:feld},new Int8Array(minger.map(a=>a*32)),{bytesPerRow:8,rowsPerImage:2},[2,2,2]);
+var commen = dev.createCommandEncoder();
+var rend = commen.beginRenderPass({colorAttachments:[{clearValue:[0,0.5,1,1],loadOp:"clear",storeOp:"store",view:cont.getCurrentTexture()}]});
+rend.setPipeline(pipemain);
+rend.setBindGroup(0,binder);
+rend.draw(6);
+rend.end();
+dev.queue.submit([commen.finish()]);
+};
+function quattomat(quat) {
+return [1-2*(quat[1]**2+quat[2]**2),2*(quat[0]*quat[1]-quat[2]*quat[3]),2*(quat[0]*quat[2]+quat[1]*quat[3]),
+2*(quat[0]*quat[1]+quat[2]*quat[3]),1-2*(quat[0]**2+quat[2]**2),2*(quat[1]*quat[2]-quat[0]*quat[3]),
+2*(quat[0]*quat[2]-quat[1]*quat[3]),2*(quat[1]*quat[2]+quat[0]*quat[3]),1-2*(quat[0]**2+quat[1]**2)];
+};
+camra = [0,0,0,1,0.5,0.5,0.1];
+init();
+</script>
+</body>
+</html>
